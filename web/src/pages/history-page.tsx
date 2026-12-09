@@ -19,14 +19,20 @@ import {
 } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
+import { DateRangeInputs } from '@/components/date-range-inputs'
+import { customRangeToDates, todayCustomRange, type CustomDateRange } from '@/lib/custom-date-range'
 import { TransactionEditDialog } from './history/transaction-edit-dialog'
 
 const fmt = new Intl.NumberFormat('vi-VN')
 
-type DateFilter = 'today' | 'week' | 'month' | 'all'
+type DateFilter = 'today' | 'week' | 'month' | 'all' | 'custom'
 
-function getDateRange(filter: DateFilter): { from?: number; to?: number } {
+function getDateRange(filter: DateFilter, custom: CustomDateRange): { from?: number; to?: number } {
   const now = new Date()
+  if (filter === 'custom') {
+    const range = customRangeToDates(custom)
+    return range ? { from: range.from.getTime(), to: range.to.getTime() } : {}
+  }
   if (filter === 'today') {
     const start = new Date(now.getFullYear(), now.getMonth(), now.getDate())
     return { from: start.getTime() }
@@ -47,6 +53,7 @@ export function HistoryPage() {
   const [transactions, setTransactions] = useState<DbTransaction[]>([])
   const [loading, setLoading] = useState(true)
   const [dateFilter, setDateFilter] = useState<DateFilter>('today')
+  const [customRange, setCustomRange] = useState<CustomDateRange>(todayCustomRange)
   const [searchInput, setSearchInput] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedTx, setSelectedTx] = useState<DbTransaction | null>(null)
@@ -63,7 +70,7 @@ export function HistoryPage() {
     setLoading(true)
     try {
       // Đang tìm kiếm thì bỏ qua bộ lọc ngày → tìm trong toàn bộ thời gian
-      const range = searchTerm ? {} : getDateRange(dateFilter)
+      const range = searchTerm ? {} : getDateRange(dateFilter, customRange)
       const data = await getTransactions({ ...range, medicineName: searchTerm })
       setTransactions(data)
     } catch {
@@ -71,7 +78,7 @@ export function HistoryPage() {
     } finally {
       setLoading(false)
     }
-  }, [dateFilter, searchTerm])
+  }, [dateFilter, customRange, searchTerm])
 
   useEffect(() => {
     load()
@@ -129,6 +136,7 @@ export function HistoryPage() {
     { label: '7 ngày', value: 'week' },
     { label: 'Tháng này', value: 'month' },
     { label: 'Tất cả', value: 'all' },
+    { label: 'Chọn ngày', value: 'custom' },
   ]
 
   return (
@@ -159,7 +167,7 @@ export function HistoryPage() {
       </div>
 
       {/* Filter tabs */}
-      <div className="flex gap-1.5 border-b px-6 py-3">
+      <div className="flex flex-wrap gap-1.5 border-b px-6 py-3">
         {filters.map((f) => (
           <button
             key={f.value}
@@ -175,6 +183,12 @@ export function HistoryPage() {
           </button>
         ))}
       </div>
+
+      {dateFilter === 'custom' && !searchTerm && (
+        <div className="border-b px-6 py-3">
+          <DateRangeInputs value={customRange} onChange={setCustomRange} />
+        </div>
+      )}
 
       {/* Summary */}
       {transactions.length > 0 && (

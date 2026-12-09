@@ -10,6 +10,7 @@ import {
   type DashboardAggregated,
   type DashboardStats,
 } from '@/lib/dashboard-utils'
+import { todayCustomRange, type CustomDateRange } from '@/lib/custom-date-range'
 import { StatsFilterBar } from './stats/stats-filter-bar'
 import { KpiCards } from './stats/kpi-cards'
 import { RevenueChart } from './stats/revenue-chart'
@@ -45,6 +46,7 @@ export function StatsPage() {
   const [allTimeLoading, setAllTimeLoading] = useState(true)
 
   const [filter, setFilter] = useState<StatsDateFilter>('7days')
+  const [customRange, setCustomRange] = useState<CustomDateRange>(todayCustomRange)
   const [data, setData] = useState<DashboardAggregated | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -72,7 +74,7 @@ export function StatsPage() {
   const loadData = useCallback(async () => {
     setLoading(true)
     try {
-      const { from, to } = getStatsDateRange(filter)
+      const { from, to } = getStatsDateRange(filter, customRange)
       const prev = getPreviousPeriod(from, to)
 
       const [current, previous] = await Promise.all([
@@ -87,7 +89,7 @@ export function StatsPage() {
     } finally {
       setLoading(false)
     }
-  }, [filter])
+  }, [filter, customRange])
 
   useEffect(() => {
     loadData()
@@ -109,7 +111,12 @@ export function StatsPage() {
         )}
 
         {/* Time filter tabs */}
-        <StatsFilterBar value={filter} onChange={setFilter} />
+        <StatsFilterBar
+          value={filter}
+          onChange={setFilter}
+          customRange={customRange}
+          onCustomRangeChange={setCustomRange}
+        />
 
         {/* Filtered section */}
         {loading ? (

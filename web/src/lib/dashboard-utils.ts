@@ -1,6 +1,7 @@
 import { format, eachDayOfInterval, eachMonthOfInterval, startOfDay, startOfMonth } from 'date-fns'
 import type { DashboardRawData } from './supabase-operations'
 import type { DbProduct } from './supabase'
+import { customRangeToDates, type CustomDateRange } from './custom-date-range'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -38,7 +39,7 @@ export interface DashboardAggregated {
   comparison: PeriodComparison
 }
 
-export type StatsDateFilter = 'today' | '7days' | '30days' | 'month' | 'all'
+export type StatsDateFilter = 'today' | '7days' | '30days' | 'month' | 'all' | 'custom'
 
 // ─── Main aggregation ─────────────────────────────────────────────────────────
 
@@ -152,11 +153,18 @@ function computePaymentSplit(transactions: DashboardRawData['transactions']): Pa
 
 // ─── Date range helpers ───────────────────────────────────────────────────────
 
-export function getStatsDateRange(filter: StatsDateFilter): { from: Date; to: Date } {
+export function getStatsDateRange(
+  filter: StatsDateFilter,
+  custom?: CustomDateRange,
+): { from: Date; to: Date } {
   const now = new Date()
   const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999)
 
   switch (filter) {
+    case 'custom': {
+      const range = custom && customRangeToDates(custom)
+      return range ?? { from: new Date(now.getFullYear(), now.getMonth(), now.getDate()), to: endOfToday }
+    }
     case 'today': {
       const start = new Date(now.getFullYear(), now.getMonth(), now.getDate())
       return { from: start, to: endOfToday }
