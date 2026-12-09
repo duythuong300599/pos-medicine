@@ -1,5 +1,5 @@
 import { supabase, mapProduct, mapTransaction, mapTransactionItem, mapInventoryLog, mapTransactionEditLog } from './supabase'
-import type { DbProduct, DbTransaction, DbTransactionItem, DbInventoryLog, DbTransactionEditLog, Unit, Category } from './supabase'
+import type { DbProduct, DbTransaction, DbTransactionItem, DbInventoryLog, DbTransactionEditLog, Transaction, TransactionItem, Unit, Category } from './supabase'
 
 // ─── Categories ───────────────────────────────────────────────────────────────
 
@@ -205,106 +205,45 @@ export class InsufficientStockError extends Error {}
 /** Phát sau khi tồn kho thay đổi (hoặc phát hiện UI đang hiển thị số cũ) để các danh sách sản phẩm tự tải lại. */
 export const INVENTORY_CHANGED_EVENT = 'inventory-changed'
 
-/** Kiểm tra tồn kho hiện tại trên DB trước khi tạo hoá đơn (tránh bán lố khi UI đang hiển thị số cũ). */
-async function assertSufficientStock(items: CreateTransactionInput['items']): Promise<void> {
-  const requested = new Map<string, number>()
-  for (const i of items) requested.set(i.productId, (requested.get(i.productId) ?? 0) + i.quantity)
-
-  const { data, error } = await supabase
-    .from('products')
-    .select('id, name, stock_quantity')
-    .in('id', [...requested.keys()])
-  if (error) throw error
-
-  const products = new Map((data ?? []).map((p) => [p.id, p]))
-  const shortages: string[] = []
-  for (const [id, qty] of requested) {
-    const p = products.get(id)
-    const stock = p?.stock_quantity ?? 0
-    if (stock < qty) shortages.push(`${p?.name ?? 'Sản phẩm đã bị xoá'} (còn ${stock}, cần ${qty})`)
-  }
-  if (shortages.length > 0) throw new InsufficientStockError(`Không đủ tồn kho: ${shortages.join('; ')}`)
-}
-
 /**
- * Tạo transaction + items + trừ tồn kho theo thứ tự tuần tự.
- * Supabase JS không có client-side transaction nên dùng sequential inserts.
+ * Tạo hoá đơn + dòng hàng + trừ kho + inventory log bằng RPC `create_sale` (migration 004).
+ * Toàn bộ chạy trong một transaction Postgres có khoá dòng: thiếu hàng thì rollback, không để hoá đơn dở dang.
  */
 export async function createTransaction(input: CreateTransactionInput): Promise<{
   transaction: DbTransaction
   items: DbTransactionItem[]
 }> {
-  await assertSufficientStock(input.items)
-
-  // 1. Insert transaction
-  const { data: txData, error: txError } = await supabase
-    .from('transactions')
-    .insert({
+  const { data, error } = await supabase.rpc('create_sale', {
+    p_tx: {
       transaction_code: input.transactionCode,
       subtotal: input.subtotal,
       discount_amount: input.discountAmount,
       total_amount: input.total,
       payment_method: input.paymentMethod,
-      notes: input.notes || null,
-      sale_date: input.saleDate || new Date().toISOString(),
-    })
-    .select()
-    .single()
-  if (txError) throw txError
-
-  // 2. Insert transaction items
-  const itemsToInsert = input.items.map((item) => ({
-    transaction_id: txData.id,
-    product_id: item.productId,
-    product_name: item.productName,
-    unit_price: item.unitPrice,
-    quantity: item.quantity,
-    subtotal: item.subtotal,
-    unit_id: item.unitId,
-    unit_name: item.unitName,
-  }))
-
-  const { data: itemsData, error: itemsError } = await supabase
-    .from('transaction_items')
-    .insert(itemsToInsert)
-    .select()
-  if (itemsError) throw itemsError
-
-  // 3. Cập nhật stock và tạo inventory logs cho từng sản phẩm
-  for (const item of input.items) {
-    // Lấy stock hiện tại
-    const { data: prod, error: prodError } = await supabase
-      .from('products')
-      .select('stock_quantity')
-      .eq('id', item.productId)
-      .single()
-    if (prodError) throw prodError
-
-    const qtyBefore = prod.stock_quantity
-    const qtyAfter = qtyBefore - item.quantity
-
-    // Cập nhật stock
-    const { error: updateError } = await supabase
-      .from('products')
-      .update({ stock_quantity: qtyAfter, updated_at: new Date().toISOString() })
-      .eq('id', item.productId)
-    if (updateError) throw updateError
-
-    // Tạo inventory log
-    const { error: logError } = await supabase.from('inventory_logs').insert({
+      notes: input.notes ?? null,
+      sale_date: input.saleDate ?? null,
+    },
+    p_items: input.items.map((item) => ({
       product_id: item.productId,
-      change_quantity: -item.quantity,
-      quantity_before: qtyBefore,
-      quantity_after: qtyAfter,
-      reason: 'sale',
-      reference_id: txData.id,
-    })
-    if (logError) throw logError
+      product_name: item.productName,
+      unit_price: item.unitPrice,
+      quantity: item.quantity,
+      subtotal: item.subtotal,
+      unit_id: item.unitId ?? null,
+      unit_name: item.unitName,
+    })),
+  })
+
+  if (error) {
+    const prefix = 'INSUFFICIENT_STOCK: '
+    if (error.message.startsWith(prefix)) throw new InsufficientStockError(error.message.slice(prefix.length))
+    throw error
   }
 
+  const result = data as { transaction: Transaction; items: TransactionItem[] }
   return {
-    transaction: mapTransaction(txData),
-    items: (itemsData ?? []).map(mapTransactionItem),
+    transaction: mapTransaction(result.transaction),
+    items: result.items.map(mapTransactionItem),
   }
 }
 
