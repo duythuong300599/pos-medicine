@@ -200,6 +200,32 @@ export interface CreateTransactionInput {
   }[]
 }
 
+export class InsufficientStockError extends Error {}
+
+/** Phát sau khi tồn kho thay đổi (hoặc phát hiện UI đang hiển thị số cũ) để các danh sách sản phẩm tự tải lại. */
+export const INVENTORY_CHANGED_EVENT = 'inventory-changed'
+
+/** Kiểm tra tồn kho hiện tại trên DB trước khi tạo hoá đơn (tránh bán lố khi UI đang hiển thị số cũ). */
+async function assertSufficientStock(items: CreateTransactionInput['items']): Promise<void> {
+  const requested = new Map<string, number>()
+  for (const i of items) requested.set(i.productId, (requested.get(i.productId) ?? 0) + i.quantity)
+
+  const { data, error } = await supabase
+    .from('products')
+    .select('id, name, stock_quantity')
+    .in('id', [...requested.keys()])
+  if (error) throw error
+
+  const products = new Map((data ?? []).map((p) => [p.id, p]))
+  const shortages: string[] = []
+  for (const [id, qty] of requested) {
+    const p = products.get(id)
+    const stock = p?.stock_quantity ?? 0
+    if (stock < qty) shortages.push(`${p?.name ?? 'Sản phẩm đã bị xoá'} (còn ${stock}, cần ${qty})`)
+  }
+  if (shortages.length > 0) throw new InsufficientStockError(`Không đủ tồn kho: ${shortages.join('; ')}`)
+}
+
 /**
  * Tạo transaction + items + trừ tồn kho theo thứ tự tuần tự.
  * Supabase JS không có client-side transaction nên dùng sequential inserts.
@@ -208,6 +234,8 @@ export async function createTransaction(input: CreateTransactionInput): Promise<
   transaction: DbTransaction
   items: DbTransactionItem[]
 }> {
+  await assertSufficientStock(input.items)
+
   // 1. Insert transaction
   const { data: txData, error: txError } = await supabase
     .from('transactions')

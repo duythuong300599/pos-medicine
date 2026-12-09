@@ -20,7 +20,7 @@ interface ProductCardProps {
 }
 
 export function ProductCard({ product, unit, onAddToCart, onEdit, onDelete }: ProductCardProps) {
-  const isOutOfStock = product.stockQuantity === 0
+  const isOutOfStock = product.stockQuantity <= 0
 
   return (
     <ContextMenu>

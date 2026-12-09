@@ -8,6 +8,8 @@ export interface CartItem {
   unitName: string
   unitPrice: number
   quantity: number
+  /** Tồn kho tại thời điểm thêm vào giỏ; undefined với giỏ cũ đã lưu trong localStorage. */
+  stock?: number
 }
 
 export type DiscountType = 'amount' | 'percent'
@@ -16,7 +18,8 @@ interface CartState {
   items: CartItem[]
   discountType: DiscountType
   discountValue: number
-  addItem: (item: Omit<CartItem, 'quantity'>) => void
+  /** Trả về false nếu thêm sẽ vượt tồn kho. */
+  addItem: (item: Omit<CartItem, 'quantity'>) => boolean
   removeItem: (productId: string) => void
   updateQuantity: (productId: string, quantity: number) => void
   updatePrice: (productId: string, price: number) => void
@@ -35,17 +38,18 @@ export const useCartStore = create<CartState>()(
       discountValue: 0,
 
       addItem: (item) => {
-        set((state) => {
-          const existing = state.items.find((i) => i.productId === item.productId)
-          if (existing) {
-            return {
-              items: state.items.map((i) =>
-                i.productId === item.productId ? { ...i, quantity: i.quantity + 1 } : i,
-              ),
-            }
-          }
-          return { items: [...state.items, { ...item, quantity: 1 }] }
-        })
+        const existing = get().items.find((i) => i.productId === item.productId)
+        const nextQty = (existing?.quantity ?? 0) + 1
+        if (item.stock !== undefined && nextQty > item.stock) return false
+
+        set((state) => ({
+          items: existing
+            ? state.items.map((i) =>
+                i.productId === item.productId ? { ...i, quantity: nextQty, stock: item.stock } : i,
+              )
+            : [...state.items, { ...item, quantity: 1 }],
+        }))
+        return true
       },
 
       removeItem: (productId) => {
@@ -58,7 +62,11 @@ export const useCartStore = create<CartState>()(
           return
         }
         set((state) => ({
-          items: state.items.map((i) => (i.productId === productId ? { ...i, quantity } : i)),
+          items: state.items.map((i) =>
+            i.productId === productId
+              ? { ...i, quantity: i.stock !== undefined ? Math.min(quantity, i.stock) : quantity }
+              : i,
+          ),
         }))
       },
 

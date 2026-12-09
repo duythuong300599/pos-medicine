@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Banknote, QrCode, CalendarDays } from 'lucide-react'
 import { format } from 'date-fns'
 import { toast } from 'sonner'
-import { createTransaction } from '@/lib/supabase-operations'
+import { createTransaction, InsufficientStockError, INVENTORY_CHANGED_EVENT } from '@/lib/supabase-operations'
 import type { DbTransaction, DbTransactionItem } from '@/lib/supabase'
 import { useCartStore } from '@/stores/cart-store'
 import { Button } from '@/components/ui/button'
@@ -76,8 +76,15 @@ export function CheckoutDialog({ open, onOpenChange, onSuccess }: CheckoutDialog
       setSaleDate(toDateInputValue(new Date()))
       onSuccess(transaction, txItems)
       toast.success('Thanh toán thành công!')
-    } catch {
-      toast.error('Có lỗi khi xử lý thanh toán')
+      window.dispatchEvent(new Event(INVENTORY_CHANGED_EVENT))
+    } catch (e) {
+      if (e instanceof InsufficientStockError) {
+        toast.error(e.message)
+        // UI đang hiển thị số tồn cũ → tải lại để người bán thấy số thật
+        window.dispatchEvent(new Event(INVENTORY_CHANGED_EVENT))
+      } else {
+        toast.error('Có lỗi khi xử lý thanh toán')
+      }
     } finally {
       setLoading(false)
     }

@@ -1,7 +1,13 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Search, X, Plus } from 'lucide-react'
 import { toast } from 'sonner'
-import { getProducts, getUnits, getCategories, softDeleteProduct } from '@/lib/supabase-operations'
+import {
+  getProducts,
+  getUnits,
+  getCategories,
+  softDeleteProduct,
+  INVENTORY_CHANGED_EVENT,
+} from '@/lib/supabase-operations'
 import type { DbProduct, DbUnit, Category } from '@/lib/supabase'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -51,6 +57,12 @@ export function ProductCatalogPanel() {
     load()
   }, [load])
 
+  // Thanh toán xong (hoặc kho đổi) → tải lại để số tồn hiển thị không bị cũ
+  useEffect(() => {
+    window.addEventListener(INVENTORY_CHANGED_EVENT, load)
+    return () => window.removeEventListener(INVENTORY_CHANGED_EVENT, load)
+  }, [load])
+
   const unitsMap = Object.fromEntries(units.map((u) => [u.id, u]))
 
   const filtered = products.filter((p) => {
@@ -62,13 +74,15 @@ export function ProductCatalogPanel() {
   })
 
   const handleAddToCart = (product: DbProduct, unit: DbUnit) => {
-    addItem({
+    const added = addItem({
       productId: product.id,
       productName: product.name,
       unitId: unit.id,
       unitName: unit.abbreviation,
       unitPrice: product.sellingPrice,
+      stock: product.stockQuantity,
     })
+    if (!added) toast.warning(`${product.name} chỉ còn ${product.stockQuantity} ${unit.abbreviation} trong kho`)
   }
 
   const handleEdit = (product: DbProduct) => {

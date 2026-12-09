@@ -157,7 +157,7 @@ export function CartPanel({ onCheckoutSuccess, showHeader = true }: CartPanelPro
 }
 
 interface CartItemRowProps {
-  item: { productId: string; productName: string; unitName: string; unitPrice: number; quantity: number }
+  item: { productId: string; productName: string; unitName: string; unitPrice: number; quantity: number; stock?: number }
   onUpdateQty: (qty: number) => void
   onUpdatePrice: (price: number) => void
   onRemove: () => void
@@ -248,6 +248,8 @@ function CartItemRow({ item, onUpdateQty, onUpdatePrice, onRemove }: CartItemRow
           variant="outline"
           size="icon"
           className="h-7 w-7"
+          disabled={item.stock !== undefined && item.quantity >= item.stock}
+          title={item.stock !== undefined && item.quantity >= item.stock ? `Tối đa ${item.stock}` : undefined}
           onClick={() => onUpdateQty(item.quantity + 1)}
         >
           <Plus className="h-3 w-3" />
