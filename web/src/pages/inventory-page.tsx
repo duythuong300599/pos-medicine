@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
+import { Search, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { normalizeSearchText } from '@/lib/text-search'
 import { getProducts, getUnits, adjustStock, getInventoryLogs } from '@/lib/supabase-operations'
 import type { DbProduct, DbInventoryLog, Unit } from '@/lib/supabase'
 import { Button } from '@/components/ui/button'
@@ -28,6 +30,7 @@ export function InventoryPage() {
   const [adjustProduct, setAdjustProduct] = useState<DbProduct | null>(null)
   const [editProduct, setEditProduct] = useState<DbProduct | null>(null)
   const [formOpen, setFormOpen] = useState(false)
+  const [search, setSearch] = useState('')
 
   const load = useCallback(async () => {
     try {
@@ -60,6 +63,13 @@ export function InventoryPage() {
   const unitsMap = Object.fromEntries(units.map((u) => [u.id, u]))
   const productsMap = Object.fromEntries(products.map((p) => [p.id, p]))
 
+  // Tìm theo tên thuốc (LIKE, không phân biệt hoa thường và dấu) — áp dụng cho cả danh sách và lịch sử
+  const keyword = normalizeSearchText(search.trim())
+  const matchesName = (name?: string) => !keyword || (name ? normalizeSearchText(name).includes(keyword) : false)
+  const filteredProducts = products.filter((p) => matchesName(p.name))
+  const filteredLogs = logs.filter((l) => matchesName(productsMap[l.productId]?.name))
+  const noResultText = `Không tìm thấy thuốc "${search.trim()}"`
+
   const handleEdit = (p: DbProduct) => {
     setEditProduct(p)
     setFormOpen(true)
@@ -82,6 +92,28 @@ export function InventoryPage() {
         </Button>
       </div>
 
+      <div className="px-6 pt-4">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Tìm thuốc theo tên..."
+            className="pl-9 pr-9"
+          />
+          {search && (
+            <button
+              type="button"
+              aria-label="Xoá tìm kiếm"
+              onClick={() => setSearch('')}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      </div>
+
       <Tabs defaultValue="all" className="flex-1 flex flex-col min-h-0" onValueChange={(v) => {
         if (v === 'history' && logs.length === 0) loadLogs()
       }}>
@@ -94,7 +126,8 @@ export function InventoryPage() {
 
         <TabsContent value="all" className="flex-1 min-h-0 mt-0">
           <ProductTable
-            products={products}
+            products={filteredProducts}
+            emptyText={keyword ? noResultText : undefined}
             unitsMap={unitsMap}
             onAdjust={setAdjustProduct}
             onEdit={handleEdit}
@@ -103,7 +136,8 @@ export function InventoryPage() {
 
         <TabsContent value="history" className="flex-1 min-h-0 mt-0">
           <InventoryHistoryList
-            logs={logs}
+            logs={filteredLogs}
+            emptyText={keyword && logs.length > 0 ? noResultText : undefined}
             productsMap={productsMap}
             loading={logsLoading}
             onRefresh={loadLogs}
@@ -136,16 +170,17 @@ export function InventoryPage() {
 
 interface ProductTableProps {
   products: DbProduct[]
+  emptyText?: string
   unitsMap: Record<string, Unit>
   onAdjust: (p: DbProduct) => void
   onEdit: (p: DbProduct) => void
 }
 
-function ProductTable({ products, unitsMap, onAdjust, onEdit }: ProductTableProps) {
+function ProductTable({ products, emptyText = 'Không có sản phẩm', unitsMap, onAdjust, onEdit }: ProductTableProps) {
   if (products.length === 0) {
     return (
       <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
-        Không có sản phẩm
+        {emptyText}
       </div>
     )
   }
@@ -243,6 +278,7 @@ function ProductTable({ products, unitsMap, onAdjust, onEdit }: ProductTableProp
 
 interface InventoryHistoryListProps {
   logs: DbInventoryLog[]
+  emptyText?: string
   productsMap: Record<string, DbProduct>
   loading: boolean
   onRefresh: () => void
@@ -262,7 +298,7 @@ const REASON_COLOR: Record<string, string> = {
   set_stock: 'text-blue-600',
 }
 
-function InventoryHistoryList({ logs, productsMap, loading, onRefresh }: InventoryHistoryListProps) {
+function InventoryHistoryList({ logs, emptyText = 'Chưa có lịch sử', productsMap, loading, onRefresh }: InventoryHistoryListProps) {
   const fmtDate = (iso?: string) => {
     if (!iso) return ''
     const d = new Date(iso)
@@ -280,7 +316,7 @@ function InventoryHistoryList({ logs, productsMap, loading, onRefresh }: Invento
   if (logs.length === 0) {
     return (
       <div className="flex h-40 flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
-        <span>Chưa có lịch sử</span>
+        <span>{emptyText}</span>
         <Button variant="outline" size="sm" onClick={onRefresh}>Tải lại</Button>
       </div>
     )

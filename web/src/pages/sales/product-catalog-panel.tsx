@@ -15,6 +15,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { ProductCard } from './product-card'
 import { ProductFormDialog } from './product-form-dialog'
 import { useCartStore } from '@/stores/cart-store'
+import { normalizeSearchText } from '@/lib/text-search'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -65,10 +66,9 @@ export function ProductCatalogPanel() {
 
   const unitsMap = Object.fromEntries(units.map((u) => [u.id, u]))
 
+  const normalizedSearch = normalizeSearchText(search)
   const filtered = products.filter((p) => {
-    const matchSearch =
-      !search ||
-      p.name.toLowerCase().includes(search.toLowerCase())
+    const matchSearch = !normalizedSearch || normalizeSearchText(p.name).includes(normalizedSearch)
     const matchCat = !selectedCategory || p.categoryId === selectedCategory
     return matchSearch && matchCat
   })
