@@ -92,12 +92,14 @@ function computeStats(
   const totalDiscount = data.transactions.reduce((s, t) => s + t.discountAmount, 0)
   const orderCount = data.transactions.length
 
-  let profit = 0
+  // Giá vốn: ưu tiên giá nhập đã lưu lúc bán; costMap (giá nhập hiện tại) chỉ là dự phòng
+  let totalCost = 0
   for (const item of data.transactionItems) {
-    // Ưu tiên giá nhập đã lưu lúc bán; costMap (giá nhập hiện tại) chỉ là dự phòng
-    const cost = item.costPrice ?? costMap.get(item.productId) ?? 0
-    profit += (item.unitPrice - cost) * item.quantity
+    totalCost += (item.costPrice ?? costMap.get(item.productId) ?? 0) * item.quantity
   }
+
+  // Lãi = doanh thu (đã trừ giảm giá cấp hoá đơn) − giá vốn, khớp với dòng "Lãi" ở Lịch sử
+  const profit = revenue - totalCost
 
   return { revenue, profit, orderCount, totalDiscount }
 }
