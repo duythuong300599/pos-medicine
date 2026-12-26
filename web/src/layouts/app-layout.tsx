@@ -4,6 +4,7 @@ import { AppSidebar } from '@/components/app-sidebar'
 import { BottomNav } from '@/components/bottom-nav'
 import { Separator } from '@/components/ui/separator'
 import { Toaster } from '@/components/ui/sonner'
+import { UpdateBanner } from '@/components/update-banner'
 import { useKeyboardScroll } from '@/hooks/use-keyboard-scroll'
 
 export function AppLayout() {
@@ -15,6 +16,7 @@ export function AppLayout() {
         <AppSidebar />
       </div>
       <SidebarInset>
+        <UpdateBanner />
         <header className="flex h-12 items-center gap-2 border-b px-4">
           <div className="hidden lg:flex items-center gap-2">
             <SidebarTrigger className="-ml-1" />
