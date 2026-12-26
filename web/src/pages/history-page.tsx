@@ -3,7 +3,7 @@ import { format } from 'date-fns'
 import { vi } from 'date-fns/locale'
 import { Pencil, Search, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { getTransactions, getTransactionItems, voidTransaction } from '@/lib/supabase-operations'
+import { getTransactions, getTransactionCosts, getTransactionItems, voidTransaction } from '@/lib/supabase-operations'
 import type { DbTransaction, DbTransactionItem } from '@/lib/supabase'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -49,10 +49,20 @@ function getDateRange(filter: DateFilter, custom: CustomDateRange): { from?: num
   return {}
 }
 
+/** Lãi của hoá đơn = tổng tiền (sau giảm giá) − giá vốn. Âm (bán dưới giá vốn) hiện màu đỏ. */
+function ProfitLine({ profit }: { profit: number }) {
+  return (
+    <p className={`text-xs ${profit < 0 ? 'text-red-600' : 'text-green-600'}`}>
+      Lãi: {fmt.format(profit)}₫
+    </p>
+  )
+}
+
 export function HistoryPage() {
   const [transactions, setTransactions] = useState<DbTransaction[]>([])
   const [loading, setLoading] = useState(true)
   const [dateFilter, setDateFilter] = useState<DateFilter>('today')
+  const [costMap, setCostMap] = useState<Record<string, number>>({})
   const [customRange, setCustomRange] = useState<CustomDateRange>(todayCustomRange)
   const [searchInput, setSearchInput] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
@@ -73,6 +83,10 @@ export function HistoryPage() {
       const range = searchTerm ? {} : getDateRange(dateFilter, customRange)
       const data = await getTransactions({ ...range, medicineName: searchTerm })
       setTransactions(data)
+      // Giá vốn tải sau, không chặn danh sách; lỗi thì chỉ ẩn dòng lãi. Gộp vào map cũ để kết quả đến trễ không làm mất dữ liệu.
+      getTransactionCosts(data.map((t) => t.id))
+        .then((costs) => setCostMap((prev) => ({ ...prev, ...costs })))
+        .catch(() => {})
     } catch {
       toast.error('Không thể tải lịch sử giao dịch')
     } finally {
@@ -231,6 +245,9 @@ export function HistoryPage() {
                   </div>
                   <div className="text-right shrink-0">
                     <p className="font-semibold text-primary">{fmt.format(tx.totalAmount)}₫</p>
+                    {costMap[tx.id] !== undefined && (
+                      <ProfitLine profit={tx.totalAmount - costMap[tx.id]} />
+                    )}
                     <Badge variant="outline" className="mt-0.5 text-[10px]">
                       {tx.paymentMethod === 'cash' ? 'Tiền mặt' : 'Chuyển khoản'}
                     </Badge>

@@ -73,6 +73,8 @@ export interface TransactionItem {
   subtotal: number
   unit_id?: string
   unit_name: string
+  /** Giá nhập tại thời điểm bán (migration 005). */
+  cost_price?: number
 }
 
 export interface InventoryLog {
@@ -126,6 +128,7 @@ export type DbTransactionItem = TransactionItem & {
   productName: string
   unitPrice: number
   unitName: string
+  costPrice?: number
 }
 export type DbInventoryLog = InventoryLog & {
   productId: string
@@ -188,6 +191,7 @@ export function mapTransactionItem(i: TransactionItem): DbTransactionItem {
     productName: i.product_name,
     unitPrice: i.unit_price,
     unitName: i.unit_name,
+    costPrice: i.cost_price,
   }
 }
 

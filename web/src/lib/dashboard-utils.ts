@@ -94,7 +94,8 @@ function computeStats(
 
   let profit = 0
   for (const item of data.transactionItems) {
-    const cost = costMap.get(item.productId) ?? 0
+    // Ưu tiên giá nhập đã lưu lúc bán; costMap (giá nhập hiện tại) chỉ là dự phòng
+    const cost = item.costPrice ?? costMap.get(item.productId) ?? 0
     profit += (item.unitPrice - cost) * item.quantity
   }
 

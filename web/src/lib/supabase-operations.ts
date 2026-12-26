@@ -278,6 +278,35 @@ export async function getTransactions(filter: {
   return (data ?? []).map(mapTransaction)
 }
 
+/**
+ * Giá vốn của từng hoá đơn = Σ(giá nhập lúc bán × số lượng), đọc từ transaction_items.cost_price
+ * (được create_sale ghi tại thời điểm bán, nên không đổi khi sau này sửa giá nhập).
+ * Trả về map transactionId → giá vốn.
+ */
+export async function getTransactionCosts(transactionIds: string[]): Promise<Record<string, number>> {
+  const costs: Record<string, number> = {}
+  // Chia lô: tránh URL quá dài và giới hạn 1000 dòng/lần gọi của Supabase
+  const CHUNK_SIZE = 40
+  const chunks: string[][] = []
+  for (let i = 0; i < transactionIds.length; i += CHUNK_SIZE) {
+    chunks.push(transactionIds.slice(i, i + CHUNK_SIZE))
+  }
+
+  const results = await Promise.all(
+    chunks.map((ids) =>
+      supabase.from('transaction_items').select('transaction_id, quantity, cost_price').in('transaction_id', ids),
+    ),
+  )
+
+  for (const { data, error } of results) {
+    if (error) throw error
+    for (const row of data ?? []) {
+      costs[row.transaction_id] = (costs[row.transaction_id] ?? 0) + (row.cost_price ?? 0) * row.quantity
+    }
+  }
+  return costs
+}
+
 export async function getTransactionItems(transactionId: string): Promise<DbTransactionItem[]> {
   const { data, error } = await supabase
     .from('transaction_items')
